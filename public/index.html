@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>今天吃什麼？幸運轉盤</title>
+    <style>
+        /* --- CSS 樣式區 --- */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 { color: #333; }
+
+        /* 輸入區域 */
+        .input-group {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            outline: none;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        .btn-search { background-color: #4CAF50; color: white; }
+        .btn-search:hover { background-color: #45a049; }
+
+        .btn-spin {
+            margin-top: 30px;
+            background-color: #ff5722;
+            color: white;
+            font-size: 1.2rem;
+            padding: 15px 40px;
+            border-radius: 50px;
+            box-shadow: 0 4px 0 #bf360c;
+        }
+        .btn-spin:active { transform: translateY(4px); box-shadow: none; }
+        .btn-spin:disabled { background-color: #ccc; box-shadow: none; cursor: not-allowed; }
+
+        /* 轉盤主體容器 */
+        .wheel-container {
+            position: relative;
+            width: 300px;
+            height: 300px;
+            margin: 0 auto;
+        }
+
+        /* 指針 */
+        .pointer {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 30px solid #333;
+            z-index: 10;
+        }
+
+        /* 轉盤圓盤 */
+        .wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 10px solid #333;
+            position: relative;
+            overflow: hidden;
+            transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99); /* 減速效果關鍵 */
+            transform: rotate(0deg);
+            background: #fff;
+        }
+
+        /* 轉盤內的扇形與文字 */
+        /* 這裡使用 CSS conic-gradient 快速製作三等份 */
+        .wheel-bg {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: conic-gradient(
+                #FFD54F 0deg 120deg, 
+                #4FC3F7 120deg 240deg, 
+                #81C784 240deg 360deg
+            );
+        }
+
+        /* 文字標籤容器 (絕對定位到圓心) */
+        .labels {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .label {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform-origin: 0 0;
+            width: 50%; /* 半徑長度 */
+            padding-left: 40px; /* 讓文字往外推一點 */
+            box-sizing: border-box;
+            font-weight: bold;
+            color: #333;
+            font-size: 16px;
+            text-shadow: 1px 1px 0 rgba(255,255,255,0.5);
+        }
+
+        /* 餐廳列表顯示區 */
+        .restaurant-list {
+            margin-top: 20px;
+            text-align: center;
+            color: #666;
+        }
+
+        /* 結果彈窗 */
+        .result-modal {
+            margin-top: 20px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #d32f2f;
+            min-height: 40px;
+        }
+
+        /* 在 style 標籤內加入 */
+        .btn-nav {
+            display: none; /* 一開始隱藏 */
+            margin-top: 20px;
+            background-color: #2196F3; /* 藍色 */
+            color: white;
+            font-size: 1.2rem;
+            padding: 15px 30px;
+            border-radius: 10px;
+            text-decoration: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .btn-nav:hover { background-color: #1976D2; }
+
+    </style>
+</head>
+<body>
+
+    <h1>🍽️ 今天吃什麼？</h1>
+
+    <div class="input-group">
+        <input type="text" id="addressInput" placeholder="輸入你的地址 (例如：信義區市府路)" value="台北市信義區">
+        <button class="btn-search" onclick="searchRestaurants()">搜尋附近</button>
+    </div>
+
+    <div class="wheel-container">
+        <div class="pointer"></div>
+        <div class="wheel" id="wheel">
+            <div class="wheel-bg"></div>
+            <div class="labels" id="labelsContainer">
+                </div>
+        </div>
+    </div>
+
+    <button class="btn-spin" id="spinBtn" onclick="spinWheel()" disabled>請先搜尋</button>
+    
+    <div class="result-modal" id="resultText"></div>
+
+    <a href="#" target="_blank" id="navBtn" class="btn-nav">🗺️ 導航去這家店！</a>
+
+    <div class="restaurant-list" id="listDisplay">
+        </div>
+
+    <script>
+        // --- JavaScript 邏輯區 ---
+
+        // 狀態變數
+        let currentRotation = 0;
+        let restaurants = []; // 儲存目前的餐廳名單
+
+        // 模擬資料 (之後這裡會換成 Google Maps API 的真實資料)
+        const dummyData = [
+            [
+                { name: "巷口乾麵" },
+                { name: "阿婆壽司" },
+                { name: "快樂漢堡" }
+            ],
+            [
+                { name: "鼎泰豐" },
+                { name: "藏壽司" },
+                { name: "一蘭拉麵" }
+            ],
+            [
+                { name: "路易莎咖啡" },
+                { name: "麥當勞" },
+                { name: "八方雲集" }
+            ]
+        ];
+
+        // 修改後的 searchRestaurants
+        async function searchRestaurants() {
+            const addressInput = document.getElementById('addressInput');
+            const spinBtn = document.getElementById('spinBtn');
+            const resultText = document.getElementById('resultText');
+            const listDisplay = document.getElementById('listDisplay');
+
+            const address = addressInput.value;
+            if(!address) {
+                alert("請輸入地址！");
+                return;
+            }
+
+            // UI 狀態更新：顯示載入中
+            addressInput.disabled = true;
+            spinBtn.disabled = true;
+            listDisplay.innerText = "🔍 正在搜尋附近美食...";
+            resultText.innerText = "";
+
+            try {
+                // 呼叫我們剛寫好的後端 API
+                const response = await fetch(`/api/recommend?address=${encodeURIComponent(address)}`);
+                const data = await response.json();
+
+                if (data.error) {
+                    alert("錯誤：" + data.error);
+                    listDisplay.innerText = "";
+                    return;
+                }
+
+                if (data.candidates && data.candidates.length === 3) {
+                    restaurants = data.candidates; // 更新全域變數
+                    
+                    // 更新轉盤 UI
+                    updateWheelUI();
+                    
+                    // 顯示文字列表
+                    listDisplay.innerHTML = `
+                        候選名單：<br>
+                        1. <b>${restaurants[0].name}</b> (${restaurants[0].rating}⭐)<br>
+                        2. <b>${restaurants[1].name}</b> (${restaurants[1].rating}⭐)<br>
+                        3. <b>${restaurants[2].name}</b> (${restaurants[2].rating}⭐)
+                    `;
+                    
+                    // 啟用轉動按鈕
+                    spinBtn.disabled = false;
+                } else {
+                    listDisplay.innerText = "附近找不到足夠的餐廳，請換個地址試試！";
+                }
+
+            } catch (e) {
+                console.error(e);
+                alert("連線失敗，請確認後端伺服器有開啟 (node server.js)");
+            } finally {
+                addressInput.disabled = false;
+            }
+        }
+
+        // 2. 更新轉盤上的文字
+        function updateWheelUI() {
+            const container = document.getElementById('labelsContainer');
+            container.innerHTML = ''; // 清空舊文字
+
+            // 我們有 3 個選項，每個佔 120 度
+            // 為了讓文字顯示在扇形中間，我們需要設定旋轉角度
+            // 第1個：60度, 第2個：180度, 第3個：300度
+            
+            const angles = [60, 180, 300];
+
+            restaurants.forEach((rest, index) => {
+                const label = document.createElement('div');
+                label.className = 'label';
+                label.innerText = rest.name;
+                // 旋轉文字，讓它對準扇形中心
+                // rotate 用於定位，translateY(-50%) 用於垂直置中
+                label.style.transform = `rotate(${angles[index]}deg) translateY(-50%)`;
+                container.appendChild(label);
+            });
+        }
+
+        // 3. 轉動轉盤
+        function spinWheel() {
+            const wheel = document.getElementById('wheel');
+            const resultText = document.getElementById('resultText');
+            const spinBtn = document.getElementById('spinBtn');
+
+            // 鎖定按鈕避免重複點擊
+            spinBtn.disabled = true;
+            resultText.innerText = "選購中...";
+
+            // 計算隨機角度
+            // 至少轉 5 圈 (360 * 5) + 隨機角度 (0 ~ 360)
+            const randomDegree = Math.floor(Math.random() * 360);
+            const extraSpins = 360 * 5; 
+            const totalDegree = extraSpins + randomDegree;
+
+            // 累加目前的旋轉角度，避免轉盤「倒退嚕」
+            currentRotation += totalDegree;
+
+            // 套用 CSS 旋轉
+            wheel.style.transform = `rotate(${currentRotation}deg)`;
+
+            // 4秒後 (CSS transition time) 計算結果
+            setTimeout(() => {
+                spinBtn.disabled = false;
+                calculateWinner(currentRotation);
+            }, 4000);
+        }
+
+        // 4. 計算贏家
+        function calculateWinner(finalRotation) {
+            // 取餘數找出最後停在哪個角度 (相對於 0 度)
+            const degree = finalRotation % 360;
+            
+            // 因為轉盤是順時針轉，指針在上方(0度)
+            // 實際上是指針「逆時針」掃過轉盤
+            // 算式：360 - 停下的角度 = 指針指到的原始角度位置
+            const targetAngle = 360 - degree;
+
+            // 判斷落在哪個區間 (每個區間 120 度)
+            // 0~120: 第一個 (黃色區域，對應角度 0-120)
+            // 120~240: 第二個 (藍色區域，對應角度 120-240)
+            // 240~360: 第三個 (綠色區域，對應角度 240-360)
+            
+            let winnerIndex = 0;
+            if (targetAngle >= 0 && targetAngle < 120) {
+                winnerIndex = 0; // 對應上面的 angles[0] = 60 (0~120範圍)
+            } else if (targetAngle >= 120 && targetAngle < 240) {
+                winnerIndex = 1; // 對應上面的 angles[1] = 180 (120~240範圍)
+            } else {
+                winnerIndex = 2; // 對應上面的 angles[2] = 300 (240~360範圍)
+            }
+
+            const winner = restaurants[winnerIndex];
+            document.getElementById('resultText').innerText = `🎉 就是你了：${winner.name}！`;
+
+            // [新增] 顯示導航按鈕
+            const navBtn = document.getElementById('navBtn');
+            navBtn.style.display = 'inline-block';
+
+            // 產生 Google Maps 搜尋連結
+            // 使用 encodeURIComponent 確保中文地址不會亂碼
+            const mapQuery = encodeURIComponent(`${winner.name} ${winner.address}`);
+            navBtn.href = `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
+        }
+    </script>
+</body>
+</html>
